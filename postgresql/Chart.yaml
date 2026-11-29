@@ -1,10 +1,10 @@
 apiVersion: v2
 name: postgresql
 type: application
-version: 1.0.183
+version: 1.0.185
 # renovate: image=bitnamicharts/postgresql
 appVersion: "18.12.29"
 dependencies:
   - name: postgresql
-    version: "18.12.29"
+    version: "18.12.30"
     repository: oci://registry-1.docker.io/bitnamicharts
