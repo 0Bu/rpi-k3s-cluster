@@ -4,7 +4,7 @@ nfs:
 
 backup:
   # renovate: image=bitnami/postgresql
-  image: bitnami/postgresql:latest@sha256:319ccd1ba3604e2b7638dc4e54471e5d54b9c232c29dc000bb5f626ccef85dcf
+  image: bitnami/postgresql:latest@sha256:8e5143aaefb1a46693252f87a3119d2bc2564e1e74b27fed6b287a5437808c0e
   schedule: "0 0 * * *"
   # Retained dumps per database, not in total.
   retentionCount: 10
