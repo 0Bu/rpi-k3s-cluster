@@ -1,9 +1,9 @@
 apiVersion: v2
 name: postgresql
 type: application
-version: 1.0.188
+version: 1.0.189
 # renovate: image=bitnamicharts/postgresql
-appVersion: "18.12.30"
+appVersion: "18.12.31"
 dependencies:
   - name: postgresql
     version: "18.12.31"
