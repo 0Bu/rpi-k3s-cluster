@@ -7,4 +7,4 @@ nfs:
 
 backup:
   # renovate: image=bitnami/postgresql
-  image: bitnami/postgresql:latest@sha256:8e5143aaefb1a46693252f87a3119d2bc2564e1e74b27fed6b287a5437808c0e
+  image: bitnami/postgresql:latest@sha256:c5c2e2bddd4547517ad9c67eea9ac60066b259b56402ba40d162182ab552b442
