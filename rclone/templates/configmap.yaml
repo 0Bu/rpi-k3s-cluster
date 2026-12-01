@@ -51,19 +51,24 @@ data:
       local src="/data/${name}"
       local dst="${DESTINATION}${name}"
       local rc=0
+      local extra_opts=""
+
+      if [ "${name}" = "home-assistant" ]; then
+        extra_opts="--exclude __pycache__/** --exclude deps/** --exclude *.log* --exclude zigbee.db-wal --exclude zigbee.db-shm"
+      fi
 
       echo "==> [$(ts)] Starting backup: ${name}"
-      # RCLONE_OPTS is intentionally unquoted (flag word-splitting is wanted).
-      # Capture the exit code explicitly: set -e is disabled while this
-      # function runs as the left side of `|| st=$?`, so a failing sync would
-      # otherwise fall through and the function would still return 0.
-      rclone sync "${src}" "${dst}" ${RCLONE_OPTS} || rc=$?
+      # RCLONE_OPTS and extra_opts are intentionally unquoted (flag word-splitting is wanted);
+      # disable pathname globbing so patterns like *.log* and __pycache__/** stay literal.
+      set -f
+      rclone sync "${src}" "${dst}" ${RCLONE_OPTS} ${extra_opts} || rc=$?
     {{- if .Values.rclone.verify }}
       if [ "${rc}" -eq 0 ]; then
         echo "==> [$(ts)] Verifying: ${name}"
-        rclone cryptcheck "${src}" "${dst}" --config "${RCLONE_CONFIG}" --fast-list --one-way || rc=$?
+        rclone cryptcheck "${src}" "${dst}" --config "${RCLONE_CONFIG}" --fast-list --one-way ${extra_opts} || rc=$?
       fi
     {{- end }}
+      set +f
       echo "==> [$(ts)] Done: ${name}"
       return ${rc}
     }
@@ -89,11 +94,11 @@ data:
       echo "==> [$(ts)] Snapshot created: ${SNAPSHOT}"
 
       SYNC_STATUS=0
-      rclone sync "/data/victoria-metrics/snapshots/${SNAPSHOT}" "${DESTINATION}victoria-metrics" ${RCLONE_OPTS} || SYNC_STATUS=$?
+      rclone sync "/data/victoria-metrics/snapshots/${SNAPSHOT}" "${DESTINATION}victoria-metrics" ${RCLONE_OPTS} --copy-links || SYNC_STATUS=$?
     {{- if .Values.rclone.verify }}
       if [ "${SYNC_STATUS}" -eq 0 ]; then
         rclone cryptcheck "/data/victoria-metrics/snapshots/${SNAPSHOT}" "${DESTINATION}victoria-metrics" \
-          --config "${RCLONE_CONFIG}" --fast-list --one-way || SYNC_STATUS=$?
+          --config "${RCLONE_CONFIG}" --fast-list --one-way --copy-links || SYNC_STATUS=$?
       fi
     {{- end }}
 

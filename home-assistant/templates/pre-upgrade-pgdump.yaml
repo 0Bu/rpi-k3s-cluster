@@ -51,7 +51,8 @@ spec:
                 | gzip -6 > "${OUT}.tmp"
               mv "${OUT}.tmp" "${OUT}"
               echo "[$(date -Is)] dump done: $(du -h "${OUT}" | cut -f1)"
-              echo "[$(date -Is)] retaining all pre-ha-upgrade dumps (no auto-prune)"
+              echo "[$(date -Is)] pruning old pre-ha-upgrade dumps (keeping 5)"
+              ls -1t /backup/pg_dump_${PGDATABASE}_pre-ha-upgrade_*.sql.gz 2>/dev/null | tail -n +6 | xargs -r rm --
           resources:
             requests:
               cpu: 100m

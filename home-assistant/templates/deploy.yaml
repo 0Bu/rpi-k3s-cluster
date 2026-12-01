@@ -22,37 +22,39 @@ spec:
       containers:
         - name: {{ .Chart.Name }}
           image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
-          securityContext:
-            privileged: true
           env:
             - name: TZ
               value: {{ .Values.timezone | default  "Europe/Berlin" }}
           readinessProbe:
-            tcpSocket:
+            httpGet:
+              path: /manifest.json
               port: 8123
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
           livenessProbe:
-            failureThreshold: 100
-            tcpSocket:
+            httpGet:
+              path: /manifest.json
               port: 8123
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
           startupProbe:
-            failureThreshold: 100
-            tcpSocket:
+            httpGet:
+              path: /manifest.json
               port: 8123
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
           resources:
             requests:
-              memory: 512M
+              memory: 512Mi
             limits:
-              memory: 1024M
+              memory: 1280Mi
           volumeMounts:
             - name: homeassistant
               mountPath: /config
-            - name: dbus
-              mountPath: /run/dbus
-              readOnly: true
       volumes:
         - name: homeassistant
           persistentVolumeClaim:
             claimName: {{ .Chart.Name }}
-        - name: dbus
-          hostPath:
-            path: /run/dbus
