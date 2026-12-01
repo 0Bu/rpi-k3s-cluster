@@ -29,6 +29,30 @@ victoria-metrics:
   # Each rule group adds query load to VMSingle.
   defaultRules:
     create: true
+    rules:
+      # Sparse recording rules (e.g. daikin:heating_curve:*) are absent outside
+      # active space heating by design, so 0 samples is normal operation.
+      RecordingRulesNoData:
+        enabled: false
+      # Noisy on a resource-constrained single-node Raspberry Pi cluster.
+      CPUThrottlingHigh:
+        enabled: false
+      # Fires with for: 0s on routine pod restarts and upgrades.
+      UncleanShutdown:
+        enabled: false
+      # ResourceQuotas are not used in this home cluster.
+      KubeQuotaAlmostFull:
+        enabled: false
+      KubeQuotaFullyUsed:
+        enabled: false
+      # Require 15m persistence so brief VMSingle/DNS restarts do not trigger
+      # a per-group storm of evaluation errors.
+      AlertingRulesError:
+        spec:
+          for: 15m
+      RecordingRulesError:
+        spec:
+          for: 15m
     groups:
       # This k3s deployment has no external etcd. Scraping is disabled for the
       # scheduler and controller manager, so skip their rules as well.
@@ -119,12 +143,32 @@ victoria-metrics:
           - matchers:
               - alertname =~ "Watchdog|InfoInhibitor"
             receiver: "null"
+          # Silence bundled info-level alerts (no component label); keep custom
+          # info alerts such as HostUpdatesPending and StorageRoundtripSkipped.
+          - matchers:
+              - severity = "info"
+              - component = ""
+            receiver: "null"
           # Send critical alerts immediately and repeat them more often.
           - matchers:
               - severity = "critical"
             receiver: home-assistant
             group_wait: 0s
             repeat_interval: 1h
+      inhibit_rules:
+        # Suppress lower-severity duplicates of the same alert.
+        - source_matchers:
+            - severity = "critical"
+          target_matchers:
+            - severity =~ "warning|info"
+          equal:
+            - alertname
+            - namespace
+        # Suppress downstream vmalert evaluation errors while a VM service is down.
+        - source_matchers:
+            - alertname = "ServiceDown"
+          target_matchers:
+            - alertname =~ "AlertingRulesError|RecordingRulesError"
       receivers:
         - name: "null"
         - name: home-assistant

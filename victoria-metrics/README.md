@@ -51,29 +51,57 @@ Alertmanager POSTs to an HA webhook. The webhook id is the only thing guarding
 that endpoint, so the URL lives in the SealedSecret
 `templates/sealed-secret-ha-webhook.yaml` and never in plain text here.
 
-HA side — create an automation with a `webhook` trigger using the matching id:
+Routing in `values.yaml` silences `Watchdog`, `InfoInhibitor`, and bundled
+`info`-level alerts (alerts without a `component` label), while preserving
+custom `info` alerts such as `HostUpdatesPending` and `StorageRoundtripSkipped`.
+Noisy bundled rules (`RecordingRulesNoData`, `CPUThrottlingHigh`,
+`UncleanShutdown`, `KubeQuotaAlmostFull`, `KubeQuotaFullyUsed`) are disabled,
+and evaluation-error alerts require `15m` persistence and are inhibited while
+`ServiceDown` is firing.
+
+HA side — create an automation (`id: cluster_alerts_webhook`) with a `webhook`
+trigger using the matching id. It groups each Alertmanager payload into a single
+deterministic `persistent_notification` card (`cluster_alert_<component_><alertname>`),
+formats titles and Markdown bodies cleanly, cleans up legacy per-fingerprint
+notifications, and dismisses the notification once all alerts in the group
+resolve:
 
 ```yaml
-automation:
-  - alias: Cluster alerts
-    trigger:
-      - platform: webhook
-        webhook_id: <id from the sealed secret>
-        allowed_methods: [POST]
-        local_only: true
-    action:
-      - service: notify.notify
-        data:
-          title: >-
-            {{ trigger.json.status | upper }}:
-            {{ trigger.json.alerts[0].labels.alertname }}
-          message: >-
-            {{ trigger.json.alerts[0].annotations.summary }}
+- id: cluster_alerts_webhook
+  alias: "Cluster: Alertmanager-Benachrichtigungen"
+  triggers:
+    - trigger: webhook
+      webhook_id: <id from the sealed secret>
+      allowed_methods: [POST]
+      local_only: true
+  actions:
+    - variables:
+        grouped_id: >-
+          {%- set g_alert = trigger.json.groupLabels.alertname | default(trigger.json.commonLabels.alertname | default('unknown')) -%}
+          {%- set g_comp = trigger.json.groupLabels.component | default(trigger.json.commonLabels.component | default('')) -%}
+          {%- set comp_slug = g_comp | lower | regex_replace('[^a-z0-9_]+', '_') | regex_replace('^_+|_+$', '') -%}
+          {%- set alert_slug = g_alert | lower | regex_replace('[^a-z0-9_]+', '_') | regex_replace('^_+|_+$', '') -%}
+          cluster_alert_{{ comp_slug ~ '_' if comp_slug else '' }}{{ alert_slug }}
+    - if:
+        - condition: template
+          value_template: "{{ (trigger.json.alerts | default([]) | selectattr('status', 'equalto', 'firing') | list | length) == 0 }}"
+      then:
+        - action: persistent_notification.dismiss
+          data:
+            notification_id: "{{ grouped_id }}"
+      else:
+        - action: persistent_notification.create
+          data:
+            notification_id: "{{ grouped_id }}"
+            title: >-
+              ... # severity icon + spaced alertname + optional firing count
+            message: >-
+              ... # cleaned summary/description Markdown + target list + source metadata
 ```
 
 The payload is the standard Alertmanager webhook format: `status`
-(`firing`/`resolved`), `alerts[]` with `labels` and `annotations`, `commonLabels`.
-`send_resolved: true` is set, so recoveries arrive as well.
+(`firing`/`resolved`), `alerts[]` with `labels` and `annotations`, `groupLabels`,
+and `commonLabels`. `send_resolved: true` is set, so recoveries arrive as well.
 
 ### Checking alerts
 
