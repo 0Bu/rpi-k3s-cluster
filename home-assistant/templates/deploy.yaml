@@ -22,6 +22,11 @@ spec:
       containers:
         - name: {{ .Chart.Name }}
           image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+          securityContext:
+            capabilities:
+              add:
+                - NET_ADMIN
+                - NET_RAW
           env:
             - name: TZ
               value: {{ .Values.timezone | default  "Europe/Berlin" }}
