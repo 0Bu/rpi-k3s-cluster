@@ -1,0 +1,66 @@
+{{/*
+Host OS update and reboot-required alerts, fed by /usr/local/bin/apt-updates-metrics.py
+via the node_exporter textfile collector (apt_updates.prom).
+
+Note: alert templates use Go template syntax ({{ $labels }}) which collides with
+Helm's. Wrap those strings in backticks so Helm passes them through verbatim.
+*/}}
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata:
+  name: os-updates
+  namespace: {{ .Release.Namespace }}
+spec:
+  groups:
+    - name: os-updates
+      interval: 5m
+      rules:
+        - alert: HostRebootRequired
+          expr: node_apt_reboot_required == 1
+          for: 1h
+          labels:
+            severity: warning
+            component: os-updates
+          annotations:
+            summary: {{ `"Reboot required on {{ $labels.instance }}"` }}
+            description: {{ `"Updates were installed on {{ $labels.instance }} and /var/run/reboot-required is present. Automatic reboot is disabled; schedule a manual reboot."` }}
+
+        - alert: HostSecurityUpdatesPending
+          expr: node_apt_security_upgrades_pending > 0
+          for: 48h
+          labels:
+            severity: warning
+            component: os-updates
+          annotations:
+            summary: {{ `"{{ $value }} security update(s) pending on {{ $labels.instance }}"` }}
+            description: {{ `"Debian security updates have remained unapplied for over 48 hours on {{ $labels.instance }}. Check /var/log/unattended-upgrades/unattended-upgrades.log and apt-mark showhold."` }}
+
+        - alert: HostUpdatesPending
+          expr: node_apt_upgrades_pending > 0
+          for: 14d
+          labels:
+            severity: info
+            component: os-updates
+          annotations:
+            summary: {{ `"{{ $value }} OS package update(s) pending on {{ $labels.instance }}"` }}
+            description: {{ `"OS package updates (e.g. Raspberry Pi OS kernel/firmware packages outside unattended-upgrades) have been available for over 14 days on {{ $labels.instance }}."` }}
+
+        - alert: HostUpdateMetricsStale
+          expr: time() - node_apt_last_run_timestamp_seconds > 43200
+          for: 1h
+          labels:
+            severity: warning
+            component: os-updates
+          annotations:
+            summary: {{ `"OS update metrics stale on {{ $labels.instance }}"` }}
+            description: "apt-updates-metrics.timer has not refreshed apt_updates.prom for over 12 hours. Check: systemctl status apt-updates-metrics.timer"
+
+        - alert: HostUpdateMetricsMissing
+          expr: absent(node_apt_reboot_required)
+          for: 2h
+          labels:
+            severity: warning
+            component: os-updates
+          annotations:
+            summary: "OS update metrics have disappeared"
+            description: "node_apt_* metrics are no longer being scraped. Either the textfile collector or apt-updates-metrics.timer is gone."
