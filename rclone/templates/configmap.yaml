@@ -20,9 +20,11 @@ data:
     #   (size + mtime) is more reliable and cheaper than hashing the source
     #   every night.
     # - --fast-list reduces the number of Drive API calls.
-    # - --max-delete aborts the sync if an (accidentally) emptied source would
-    #   otherwise wipe the remote backup.
-    RCLONE_OPTS="--config ${RCLONE_CONFIG} --fast-list --max-delete {{ .Values.rclone.maxDelete }} --transfers 2 --tpslimit 5 --retries 5 --retries-sleep 60s --log-level INFO"
+    # - --no-update-dir-modtime avoids rewriting fresh VM snapshot dir mtimes
+    #   on Google Drive every night (~1,800 wasted API calls).
+    # - --drive-chunk-size 32M reduces chunk requests for large values.bin files.
+    # - --max-delete is passed per volume (standard vs. VictoriaMetrics).
+    RCLONE_OPTS="--config ${RCLONE_CONFIG} --fast-list --no-update-dir-modtime --drive-chunk-size 32M --transfers 4 --tpslimit 5 --tpslimit-burst 5 --retries 5 --retries-sleep 60s --log-level INFO"
 
     ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
@@ -46,6 +48,25 @@ data:
       return 0
     }
 
+    CURRENT_SNAPSHOT=""
+    CHILD_PID=""
+
+    cleanup_on_signal() {
+      trap - TERM INT
+      echo "WARN: [$(ts)] Caught termination signal, cleaning up..."
+      if [ -n "${CHILD_PID}" ]; then
+        kill "${CHILD_PID}" 2>/dev/null || true
+        wait "${CHILD_PID}" 2>/dev/null || true
+      fi
+      if [ -n "${CURRENT_SNAPSHOT}" ]; then
+        wget -qO- "${VM_API}/snapshot/delete?snapshot=${CURRENT_SNAPSHOT}" >/dev/null 2>&1 || true
+        echo "==> [$(ts)] Snapshot deleted on signal: ${CURRENT_SNAPSHOT}"
+        push_metric "rclone_backup_success{volume=\"victoria-metrics\"} 0"
+      fi
+      exit 143
+    }
+    trap cleanup_on_signal TERM INT
+
     run_backup() {
       local name="$1"
       local src="/data/${name}"
@@ -55,20 +76,30 @@ data:
 
       if [ "${name}" = "home-assistant" ]; then
         extra_opts="--exclude __pycache__/** --exclude deps/** --exclude *.log* --exclude zigbee.db-wal --exclude zigbee.db-shm"
+      elif [ "${name}" = "adguard" ]; then
+        extra_opts="--exclude work/data/querylog.json*"
       fi
 
       echo "==> [$(ts)] Starting backup: ${name}"
       # RCLONE_OPTS and extra_opts are intentionally unquoted (flag word-splitting is wanted);
       # disable pathname globbing so patterns like *.log* and __pycache__/** stay literal.
       set -f
-      rclone sync "${src}" "${dst}" ${RCLONE_OPTS} ${extra_opts} || rc=$?
+      rclone sync "${src}" "${dst}" ${RCLONE_OPTS} --max-delete {{ .Values.rclone.maxDelete }} ${extra_opts} &
+      CHILD_PID=$!
+      set +f
+      wait "${CHILD_PID}" || rc=$?
+      CHILD_PID=""
     {{- if .Values.rclone.verify }}
       if [ "${rc}" -eq 0 ]; then
         echo "==> [$(ts)] Verifying: ${name}"
-        rclone cryptcheck "${src}" "${dst}" --config "${RCLONE_CONFIG}" --fast-list --one-way ${extra_opts} || rc=$?
+        set -f
+        rclone cryptcheck "${src}" "${dst}" --config "${RCLONE_CONFIG}" --fast-list --one-way ${extra_opts} &
+        CHILD_PID=$!
+        set +f
+        wait "${CHILD_PID}" || rc=$?
+        CHILD_PID=""
       fi
     {{- end }}
-      set +f
       echo "==> [$(ts)] Done: ${name}"
       return ${rc}
     }
@@ -91,19 +122,27 @@ data:
         echo "ERROR: Failed to create victoria-metrics snapshot: ${RESPONSE}"
         return 1
       fi
+      CURRENT_SNAPSHOT="${SNAPSHOT}"
       echo "==> [$(ts)] Snapshot created: ${SNAPSHOT}"
 
       SYNC_STATUS=0
-      rclone sync "/data/victoria-metrics/snapshots/${SNAPSHOT}" "${DESTINATION}victoria-metrics" ${RCLONE_OPTS} --copy-links || SYNC_STATUS=$?
+      rclone sync "/data/victoria-metrics/snapshots/${SNAPSHOT}" "${DESTINATION}victoria-metrics" ${RCLONE_OPTS} --max-delete {{ .Values.rclone.victoriaMetricsMaxDelete }} --copy-links &
+      CHILD_PID=$!
+      wait "${CHILD_PID}" || SYNC_STATUS=$?
+      CHILD_PID=""
     {{- if .Values.rclone.verify }}
       if [ "${SYNC_STATUS}" -eq 0 ]; then
         rclone cryptcheck "/data/victoria-metrics/snapshots/${SNAPSHOT}" "${DESTINATION}victoria-metrics" \
-          --config "${RCLONE_CONFIG}" --fast-list --one-way --copy-links || SYNC_STATUS=$?
+          --config "${RCLONE_CONFIG}" --fast-list --one-way --copy-links &
+        CHILD_PID=$!
+        wait "${CHILD_PID}" || SYNC_STATUS=$?
+        CHILD_PID=""
       fi
     {{- end }}
 
       # Always delete the snapshot we created, regardless of the sync result.
       wget -qO- "${VM_API}/snapshot/delete?snapshot=${SNAPSHOT}" > /dev/null || true
+      CURRENT_SNAPSHOT=""
       echo "==> [$(ts)] Snapshot deleted: ${SNAPSHOT}"
       echo "==> [$(ts)] Done: victoria-metrics"
 

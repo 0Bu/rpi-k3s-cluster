@@ -20,8 +20,8 @@ rclone config
 n  → New remote
 name: google-drive
 type: 18  (drive)
-client_id: <your-client-id>       # leave empty to use rclone's shared app
-client_secret: <your-secret>       # leave empty to use rclone's shared app
+client_id: <your-client-id>       # recommended: create your own (https://rclone.org/drive/#making-your-own-client-id); shared client_id is rate-limited and retiring in 2026
+client_secret: <your-secret>       # recommended: pair with your own client_id above
 scope: 1  (drive – full access)
 root_folder_id: (leave empty)
 service_account_file: (leave empty)

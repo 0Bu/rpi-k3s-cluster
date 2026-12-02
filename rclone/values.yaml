@@ -10,8 +10,14 @@ rclone:
   destination: "google-drive-crypt:"
   # Abort the sync if more than this many files would be deleted at the
   # destination (guards against a backup wipe caused by an emptied source).
-  # Kept deliberately not too low because of VictoriaMetrics snapshot part churn.
+  # Applies to standard volumes; VictoriaMetrics uses victoriaMetricsMaxDelete.
   maxDelete: 100
+  # Higher delete threshold for VictoriaMetrics snapshot syncs to accommodate
+  # daily/monthly compaction churn (~200-650 files) while still guarding a 7,200+ file source.
+  victoriaMetricsMaxDelete: 1000
+  # 12h job timeout (enough for large initial VM syncs and heavy compaction nights
+  # without overlapping the daily 02:00 schedule).
+  activeDeadlineSeconds: 43200
   # Optional content verification via `rclone cryptcheck` after each sync.
   # It reads/encrypts the whole source -> CPU/IO load on the RPi, so it is
   # off by default. When enabled, a verification mismatch marks the volume
