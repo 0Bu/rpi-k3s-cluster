@@ -1,9 +1,9 @@
 apiVersion: v2
 name: argocd
 type: application
-version: 1.0.608
+version: 1.0.609
 # renovate: image=quay.io/argoproj/argocd
-appVersion: "v3.6.3"
+appVersion: "v3.6.4"
 dependencies: 
   - name: argo-cd
     alias: argocd
