@@ -24,7 +24,7 @@ data:
     #   on Google Drive every night (~1,800 wasted API calls).
     # - --drive-chunk-size 32M reduces chunk requests for large values.bin files.
     # - --max-delete is passed per volume (standard vs. VictoriaMetrics).
-    RCLONE_OPTS="--config ${RCLONE_CONFIG} --fast-list --no-update-dir-modtime --drive-chunk-size 32M --transfers 4 --tpslimit 5 --tpslimit-burst 5 --retries 5 --retries-sleep 60s --log-level INFO"
+    RCLONE_OPTS="--config ${RCLONE_CONFIG} --fast-list --no-update-dir-modtime --drive-chunk-size 32M --transfers 6 --tpslimit 10 --tpslimit-burst 10 --retries 5 --retries-sleep 60s --log-level INFO"
 
     ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
