@@ -91,12 +91,15 @@ The **rclone Backups** dashboard (uid `rclone-backups`) is maintained directly i
 Grafana via its API and wired to the VictoriaMetrics data source — see the root
 `CLAUDE.md` (*Grafana Dashboards*) for how dashboards are managed in this cluster.
 
-`vmalert`/`alertmanager` are disabled in this cluster, so there is no active
-notification path. Once one is enabled, alert on:
+Alert rules for these metrics are defined in
+[victoria-metrics/templates/vmrule-rclone.yaml](../victoria-metrics/templates/vmrule-rclone.yaml)
+and evaluated by `vmalert` (using `last_over_time(...)` since metrics are pushed once daily):
 
 ```promql
-# a volume has not been backed up successfully for > 26h
-time() - max by (volume) (rclone_backup_last_success_timestamp_seconds) > 93600
-# or the last run failed
-min by (volume) (rclone_backup_success) == 0
+# last backup run for a volume failed (RcloneBackupFailed)
+last_over_time(rclone_backup_success[48h]) == 0
+# no successful backup for a volume in > 30h (RcloneBackupStale)
+time() - last_over_time(rclone_backup_last_success_timestamp_seconds[30d]) > 108000
+# backup metrics disappeared completely (RcloneBackupMetricsMissing)
+absent(last_over_time(rclone_backup_success[36h]))
 ```

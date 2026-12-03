@@ -69,22 +69,17 @@ data:
 
     run_backup() {
       local name="$1"
+      local max_delete="$2"
+      local extra_opts="${3:-}"
       local src="/data/${name}"
       local dst="${DESTINATION}${name}"
       local rc=0
-      local extra_opts=""
-
-      if [ "${name}" = "home-assistant" ]; then
-        extra_opts="--exclude __pycache__/** --exclude deps/** --exclude *.log* --exclude zigbee.db-wal --exclude zigbee.db-shm"
-      elif [ "${name}" = "adguard" ]; then
-        extra_opts="--exclude work/data/querylog.json*"
-      fi
 
       echo "==> [$(ts)] Starting backup: ${name}"
       # RCLONE_OPTS and extra_opts are intentionally unquoted (flag word-splitting is wanted);
       # disable pathname globbing so patterns like *.log* and __pycache__/** stay literal.
       set -f
-      rclone sync "${src}" "${dst}" ${RCLONE_OPTS} --max-delete {{ .Values.rclone.maxDelete }} ${extra_opts} &
+      rclone sync "${src}" "${dst}" ${RCLONE_OPTS} --max-delete "${max_delete}" ${extra_opts} &
       CHILD_PID=$!
       set +f
       wait "${CHILD_PID}" || rc=$?
@@ -105,6 +100,7 @@ data:
     }
 
     backup_victoria_metrics() {
+      local max_delete="$1"
       echo "==> [$(ts)] Starting backup: victoria-metrics"
 
       # Clean up snapshots orphaned by aborted runs (e.g. when the pod was
@@ -126,7 +122,7 @@ data:
       echo "==> [$(ts)] Snapshot created: ${SNAPSHOT}"
 
       SYNC_STATUS=0
-      rclone sync "/data/victoria-metrics/snapshots/${SNAPSHOT}" "${DESTINATION}victoria-metrics" ${RCLONE_OPTS} --max-delete {{ .Values.rclone.victoriaMetricsMaxDelete }} --copy-links &
+      rclone sync "/data/victoria-metrics/snapshots/${SNAPSHOT}" "${DESTINATION}victoria-metrics" ${RCLONE_OPTS} --max-delete "${max_delete}" --copy-links &
       CHILD_PID=$!
       wait "${CHILD_PID}" || SYNC_STATUS=$?
       CHILD_PID=""
@@ -151,11 +147,16 @@ data:
 
     FAILED=""
     {{- range .Values.volumes }}
+    {{- $maxDelete := default $.Values.rclone.maxDelete .maxDelete }}
     {{- if eq .name "victoria-metrics" }}
-    st=0; backup_victoria_metrics || st=$?
+    st=0; backup_victoria_metrics "{{ $maxDelete }}" || st=$?
     record "victoria-metrics" "${st}"
     {{- else }}
-    st=0; run_backup "{{ .name }}" || st=$?
+    {{- $excludes := "" }}
+    {{- range .excludes }}
+    {{- $excludes = printf "%s --exclude %s" $excludes . }}
+    {{- end }}
+    st=0; run_backup "{{ .name }}" "{{ $maxDelete }}" "{{ trim $excludes }}" || st=$?
     record "{{ .name }}" "${st}"
     {{- end }}
     {{- end }}

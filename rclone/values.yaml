@@ -8,13 +8,9 @@ rclone:
   image: rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
   configSecret: rclone-config
   destination: "google-drive-crypt:"
-  # Abort the sync if more than this many files would be deleted at the
-  # destination (guards against a backup wipe caused by an emptied source).
-  # Applies to standard volumes; VictoriaMetrics uses victoriaMetricsMaxDelete.
+  # Default delete threshold per volume (guards against a backup wipe caused by
+  # an emptied source). Individual volumes can override this below.
   maxDelete: 100
-  # Higher delete threshold for VictoriaMetrics snapshot syncs to accommodate
-  # daily/monthly compaction churn (~200-650 files) while still guarding a 7,200+ file source.
-  victoriaMetricsMaxDelete: 1000
   # 12h job timeout (enough for large initial VM syncs and heavy compaction nights
   # without overlapping the daily 02:00 schedule).
   activeDeadlineSeconds: 43200
@@ -28,15 +24,26 @@ rclone:
 volumes:
   - name: adguard
     path: /nfs/adguard
+    excludes:
+      - "work/data/querylog.json*"
   - name: evcc
     path: /nfs/evcc
   - name: grafana
     path: /nfs/grafana
   - name: home-assistant
     path: /nfs/home-assistant
+    excludes:
+      - "__pycache__/**"
+      - "deps/**"
+      - "*.log*"
+      - "zigbee.db-wal"
+      - "zigbee.db-shm"
   - name: postgresql
     # Back up only the consistent logical pg_dump files, not the live
     # PGDATA (an inconsistent, unreliably restorable file-level copy).
     path: /nfs/postgresql/backup
   - name: victoria-metrics
     path: /nfs/victoria-metrics
+    # Accommodate daily/monthly compaction churn (~200-650 files) while still
+    # guarding the 7,200+ file source against an accidental wipe.
+    maxDelete: 1000

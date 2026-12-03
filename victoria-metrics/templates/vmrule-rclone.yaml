@@ -1,0 +1,47 @@
+{{/*
+rclone nightly backup alerts, fed via VictoriaMetrics /api/v1/import/prometheus
+from the rclone CronJob. Metrics are pushed once per run, so rules use
+last_over_time(...) rather than bare instant vectors.
+
+Note: alert templates use Go template syntax ({{ $labels }}) which collides with
+Helm's. Wrap those strings in backticks so Helm passes them through verbatim.
+*/}}
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata:
+  name: rclone-backup
+  namespace: {{ .Release.Namespace }}
+spec:
+  groups:
+    - name: rclone-backup
+      interval: 5m
+      rules:
+        - alert: RcloneBackupFailed
+          expr: last_over_time(rclone_backup_success[48h]) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: rclone
+          annotations:
+            summary: {{ `"rclone backup failed for volume {{ $labels.volume }}"` }}
+            description: {{ `"The latest rclone backup run for volume {{ $labels.volume }} reported failure (rclone_backup_success == 0). Check kubectl logs for the latest rclone job."` }}
+
+        - alert: RcloneBackupStale
+          expr: time() - last_over_time(rclone_backup_last_success_timestamp_seconds[30d]) > 108000
+          for: 1h
+          labels:
+            severity: warning
+            component: rclone
+          annotations:
+            summary: {{ `"rclone backup stale for volume {{ $labels.volume }}"` }}
+            description: {{ `"Volume {{ $labels.volume }} has not completed a successful rclone backup for over 30 hours. Check CronJob/rclone and ArgoCD."` }}
+
+        - alert: RcloneBackupMetricsMissing
+          expr: absent(last_over_time(rclone_backup_success[36h]))
+          for: 1h
+          labels:
+            severity: warning
+            component: rclone
+          annotations:
+            summary: "rclone backup metrics have disappeared"
+            description: "No rclone_backup_success samples were recorded in the last 36 hours. The rclone CronJob may not be running or failing before pushing metrics."
