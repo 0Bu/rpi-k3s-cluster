@@ -34,10 +34,12 @@ data:
         || echo "WARN: [$(ts)] failed to push metric to VictoriaMetrics"
     }
 
-    # Record a volume result: push the metric and update FAILED.
+    # Record a volume result: push metrics and update FAILED.
     record() {
       vol="$1"
       status="$2"
+      dur="$3"
+      push_metric "rclone_backup_duration_seconds{volume=\"${vol}\"} ${dur}"
       if [ "${status}" -eq 0 ]; then
         push_metric "rclone_backup_success{volume=\"${vol}\"} 1"
         push_metric "rclone_backup_last_success_timestamp_seconds{volume=\"${vol}\"} $(date +%s)"
@@ -148,16 +150,17 @@ data:
     FAILED=""
     {{- range .Values.volumes }}
     {{- $maxDelete := default $.Values.rclone.maxDelete .maxDelete }}
+    start_ts=$(date +%s)
     {{- if eq .name "victoria-metrics" }}
     st=0; backup_victoria_metrics "{{ $maxDelete }}" || st=$?
-    record "victoria-metrics" "${st}"
+    record "victoria-metrics" "${st}" "$(( $(date +%s) - start_ts ))"
     {{- else }}
     {{- $excludes := "" }}
     {{- range .excludes }}
     {{- $excludes = printf "%s --exclude %s" $excludes . }}
     {{- end }}
     st=0; run_backup "{{ .name }}" "{{ $maxDelete }}" "{{ trim $excludes }}" || st=$?
-    record "{{ .name }}" "${st}"
+    record "{{ .name }}" "${st}" "$(( $(date +%s) - start_ts ))"
     {{- end }}
     {{- end }}
 

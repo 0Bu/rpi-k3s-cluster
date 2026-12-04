@@ -86,6 +86,7 @@ The CronJob pushes per-volume status metrics to VictoriaMetrics after every run:
 | --- | --- |
 | `rclone_backup_success{volume}` | `1` on success, `0` on failure of the last run |
 | `rclone_backup_last_success_timestamp_seconds{volume}` | Unix time of the last successful backup |
+| `rclone_backup_duration_seconds{volume}` | Duration of the last backup run in seconds |
 
 The **rclone Backups** dashboard (uid `rclone-backups`) is maintained directly in
 Grafana via its API and wired to the VictoriaMetrics data source — see the root

@@ -11,9 +11,12 @@ rclone:
   # Default delete threshold per volume (guards against a backup wipe caused by
   # an emptied source). Individual volumes can override this below.
   maxDelete: 100
-  # 12h job timeout (enough for large initial VM syncs and heavy compaction nights
-  # without overlapping the daily 02:00 schedule).
-  activeDeadlineSeconds: 43200
+  # 2h job timeout (ample headroom for ~5-10m incremental runs and heavy VM
+  # compaction while surfacing real stalls faster).
+  activeDeadlineSeconds: 7200
+  # rclone already retries internally (--retries 5 --retries-sleep 60s), so 1
+  # pod retry avoids re-running all 6 volumes repeatedly on hard failures.
+  backoffLimit: 1
   # Optional content verification via `rclone cryptcheck` after each sync.
   # It reads/encrypts the whole source -> CPU/IO load on the RPi, so it is
   # off by default. When enabled, a verification mismatch marks the volume
