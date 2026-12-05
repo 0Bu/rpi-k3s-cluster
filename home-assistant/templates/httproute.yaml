@@ -9,6 +9,7 @@ spec:
       sectionName: websecure
   hostnames:
     - home-assistant.burau.dev
+    - ha.burau.dev
   rules:
     - backendRefs:
         - name: home-assistant
