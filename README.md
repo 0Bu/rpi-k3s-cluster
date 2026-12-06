@@ -270,7 +270,7 @@ sudo chmod go-r ~/.kube/config
 
 ### [k9s](https://github.com/derailed/k9s) installation
 ```
-curl -sLO "https://github.com/derailed/k9s/releases/download/v0.51.0/k9s_linux_arm.deb"
+curl -sLO "https://github.com/derailed/k9s/releases/download/v0.60.0/k9s_linux_arm.deb"
 sudo dpkg -i k9s_linux_arm.deb
 rm k9s_linux_arm.deb
 ```
