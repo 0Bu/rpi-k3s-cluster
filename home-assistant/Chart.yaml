@@ -1,7 +1,7 @@
 apiVersion: v2
 name: home-assistant
-version: 1.0.46
+version: 1.0.47
 home: https://www.home-assistant.io/
 type: application
 # renovate: image=ghcr.io/home-assistant/home-assistant
-appVersion: "2026.12.0"
+appVersion: "2026.12.1"
