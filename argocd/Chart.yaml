@@ -1,11 +1,11 @@
 apiVersion: v2
 name: argocd
 type: application
-version: 1.0.611
+version: 1.0.613
 # renovate: image=quay.io/argoproj/argocd
 appVersion: "v3.6.4"
 dependencies: 
   - name: argo-cd
     alias: argocd
-    version: "10.20.4"
+    version: "10.20.6"
     repository: https://argoproj.github.io/argo-helm
