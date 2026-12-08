@@ -61,7 +61,7 @@ data:
         wait "${CHILD_PID}" 2>/dev/null || true
       fi
       if [ -n "${CURRENT_SNAPSHOT}" ]; then
-        wget -qO- "${VM_API}/snapshot/delete?snapshot=${CURRENT_SNAPSHOT}" >/dev/null 2>&1 || true
+        wget -qO- --post-data="" "${VM_API}/snapshot/delete?snapshot=${CURRENT_SNAPSHOT}" >/dev/null 2>&1 || true
         echo "==> [$(ts)] Snapshot deleted on signal: ${CURRENT_SNAPSHOT}"
         push_metric "rclone_backup_success{volume=\"victoria-metrics\"} 0"
       fi
@@ -111,10 +111,11 @@ data:
         | tr ',' '\n' | sed -n 's/.*"\([0-9][^"]*\)".*/\1/p')
       for s in ${STALE}; do
         echo "==> [$(ts)] Deleting stale snapshot: ${s}"
-        wget -qO- "${VM_API}/snapshot/delete?snapshot=${s}" >/dev/null 2>&1 || true
+        wget -qO- --post-data="" "${VM_API}/snapshot/delete?snapshot=${s}" >/dev/null 2>&1 || echo "WARN: [$(ts)] Failed to delete stale snapshot: ${s}"
       done
 
-      RESPONSE=$(wget -qO- "${VM_API}/snapshot/create")
+      # VictoriaMetrics >= v1.158.0 requires POST for state-changing snapshot endpoints.
+      RESPONSE=$(wget -qO- --post-data="" "${VM_API}/snapshot/create")
       SNAPSHOT=$(echo "${RESPONSE}" | sed -n 's/.*"snapshot":"\([^"]*\)".*/\1/p')
       if [ -z "${SNAPSHOT}" ]; then
         echo "ERROR: Failed to create victoria-metrics snapshot: ${RESPONSE}"
@@ -139,9 +140,12 @@ data:
     {{- end }}
 
       # Always delete the snapshot we created, regardless of the sync result.
-      wget -qO- "${VM_API}/snapshot/delete?snapshot=${SNAPSHOT}" > /dev/null || true
+      if wget -qO- --post-data="" "${VM_API}/snapshot/delete?snapshot=${SNAPSHOT}" >/dev/null; then
+        echo "==> [$(ts)] Snapshot deleted: ${SNAPSHOT}"
+      else
+        echo "WARN: [$(ts)] Failed to delete snapshot: ${SNAPSHOT}"
+      fi
       CURRENT_SNAPSHOT=""
-      echo "==> [$(ts)] Snapshot deleted: ${SNAPSHOT}"
       echo "==> [$(ts)] Done: victoria-metrics"
 
       return ${SYNC_STATUS}
