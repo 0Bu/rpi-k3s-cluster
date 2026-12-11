@@ -19,6 +19,33 @@ spec:
     spec:
       dnsPolicy: ClusterFirstWithHostNet
       hostNetwork: true
+      initContainers:
+        - name: wait-for-postgresql
+          image: {{ .Values.backup.image }}
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            allowPrivilegeEscalation: false
+          command:
+            - /bin/sh
+            - -c
+            - |
+              trap 'exit 143' TERM
+              trap 'exit 130' INT
+              until pg_isready -h postgresql.default.svc.cluster.local. -p 5432 -U homeassistant -d homeassistant -t 5; do
+                echo "[$(date -Is)] waiting for postgresql.default.svc.cluster.local:5432..."
+                sleep 2 &
+                wait $!
+              done
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
       containers:
         - name: {{ .Chart.Name }}
           image: {{ .Values.image.repository }}:{{ .Values.image.tag }}

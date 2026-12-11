@@ -27,7 +27,7 @@ spec:
           imagePullPolicy: IfNotPresent
           env:
             - name: PGHOST
-              value: postgresql.default.svc.cluster.local
+              value: postgresql.default.svc.cluster.local.
             - name: PGPORT
               value: "5432"
             - name: PGUSER
@@ -44,6 +44,17 @@ spec:
             - -c
             - |
               set -euo pipefail
+              for ((i=1; i<=45; i++)); do
+                if pg_isready -h "${PGHOST}" -p "${PGPORT}" -U "${PGUSER}" -d "${PGDATABASE}" -t 5; then
+                  break
+                fi
+                if [ "${i}" -eq 45 ]; then
+                  echo "[$(date -Is)] ERROR: PostgreSQL not ready after 45 attempts" >&2
+                  exit 1
+                fi
+                echo "[$(date -Is)] waiting for ${PGHOST}:${PGPORT} (${i}/45)..."
+                sleep 2
+              done
               TS=$(date +%Y%m%d-%H%M)
               OUT=/backup/pg_dump_${PGDATABASE}_pre-ha-upgrade_${TS}.sql.gz
               echo "[$(date -Is)] HA pre-upgrade dump: ${PGDATABASE} -> ${OUT}"

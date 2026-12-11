@@ -41,9 +41,9 @@ postgresql:
       enabled: true
     startupProbe:
       enabled: true
-      initialDelaySeconds: 60
-      periodSeconds: 15
-      failureThreshold: 60
+      initialDelaySeconds: 5
+      periodSeconds: 5
+      failureThreshold: 180
       timeoutSeconds: 10
     livenessProbe:
       initialDelaySeconds: 60
@@ -51,8 +51,8 @@ postgresql:
       failureThreshold: 10
       timeoutSeconds: 10
     readinessProbe:
-      initialDelaySeconds: 30
-      periodSeconds: 15
+      initialDelaySeconds: 5
+      periodSeconds: 10
       failureThreshold: 10
       timeoutSeconds: 10
   volumePermissions:
