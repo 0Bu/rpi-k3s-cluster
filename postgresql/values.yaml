@@ -37,8 +37,6 @@ postgresql:
       limits:
         cpu: "2"
         memory: 1Gi
-    metrics:
-      enabled: true
     startupProbe:
       enabled: true
       initialDelaySeconds: 5

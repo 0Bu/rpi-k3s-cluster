@@ -45,6 +45,7 @@ spec:
             httpGet:
               path: /health/readiness
               port: http
+            initialDelaySeconds: 2
             periodSeconds: 2
             failureThreshold: 6
           resources:
