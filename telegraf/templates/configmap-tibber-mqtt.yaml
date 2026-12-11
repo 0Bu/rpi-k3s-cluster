@@ -11,6 +11,9 @@ data:
     [[inputs.mqtt_consumer]]
       name_override = "tibber_pulse"
       servers = ["tcp://mosquitto:1883"]
-      topics = ["tibber/#"]
+      topics = [
+        "tibber/pulse/readings",
+        "tibber/pulse/diagnostics",
+      ]
       topic_tag = "topic"
       data_format = "json"
