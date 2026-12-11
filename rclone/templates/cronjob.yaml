@@ -16,6 +16,12 @@ spec:
       template:
         spec:
           restartPolicy: Never
+          # Lower ndots from the Kubernetes default (5) so external FQDNs
+          # (e.g. www.googleapis.com) bypass cluster and .lan search domains.
+          dnsConfig:
+            options:
+              - name: ndots
+                value: "2"
           securityContext:
             runAsNonRoot: false
             runAsUser: 0

@@ -12,7 +12,9 @@ data:
     cp /config/rclone.conf /tmp/rclone.conf
     RCLONE_CONFIG=/tmp/rclone.conf
     DESTINATION="{{ .Values.rclone.destination }}"
-    VM_API="http://vmsingle-vm.default.svc.cluster.local:8428"
+    # Trailing dot marks an absolute FQDN so Alpine/musl bypasses ndots:5
+    # search domains (notably .lan -> AdGuard) and resolves via CoreDNS directly.
+    VM_API="http://vmsingle-vm.default.svc.cluster.local.:8428"
 
     # Shared rclone options.
     # - No --checksum: the crypt remote exposes no plaintext hash comparable
@@ -28,25 +30,43 @@ data:
 
     ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
-    # Push a status metric to VictoriaMetrics (best-effort, never fatal).
+    # Push one or more Prometheus-format metric lines to VictoriaMetrics in a
+    # single POST with short retries (best-effort, never fatal).
     push_metric() {
-      wget -q -O- --post-data="$1" "${VM_API}/api/v1/import/prometheus" >/dev/null 2>&1 \
-        || echo "WARN: [$(ts)] failed to push metric to VictoriaMetrics"
+      local payload="$1"
+      local attempt=1
+      local err=""
+      while [ "${attempt}" -le 3 ]; do
+        if err=$(wget -q -T 5 -O /dev/null --post-data="${payload}" "${VM_API}/api/v1/import/prometheus" 2>&1); then
+          return 0
+        fi
+        if [ "${attempt}" -lt 3 ]; then
+          sleep 2
+        fi
+        attempt=$(( attempt + 1 ))
+      done
+      echo "WARN: [$(ts)] failed to push metric to VictoriaMetrics after 3 attempts: ${err}"
+      return 0
     }
 
-    # Record a volume result: push metrics and update FAILED.
+    # Record a volume result: push metrics in one batch and update FAILED.
     record() {
-      vol="$1"
-      status="$2"
-      dur="$3"
-      push_metric "rclone_backup_duration_seconds{volume=\"${vol}\"} ${dur}"
+      local vol="$1"
+      local status="$2"
+      local dur="$3"
+      local payload
       if [ "${status}" -eq 0 ]; then
-        push_metric "rclone_backup_success{volume=\"${vol}\"} 1"
-        push_metric "rclone_backup_last_success_timestamp_seconds{volume=\"${vol}\"} $(date +%s)"
+        payload=$(printf '%s\n%s\n%s\n' \
+          "rclone_backup_duration_seconds{volume=\"${vol}\"} ${dur}" \
+          "rclone_backup_success{volume=\"${vol}\"} 1" \
+          "rclone_backup_last_success_timestamp_seconds{volume=\"${vol}\"} $(date +%s)")
       else
-        push_metric "rclone_backup_success{volume=\"${vol}\"} 0"
+        payload=$(printf '%s\n%s\n' \
+          "rclone_backup_duration_seconds{volume=\"${vol}\"} ${dur}" \
+          "rclone_backup_success{volume=\"${vol}\"} 0")
         FAILED="${FAILED} ${vol}"
       fi
+      push_metric "${payload}"
       return 0
     }
 
